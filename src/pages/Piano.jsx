@@ -103,7 +103,7 @@ export default function Piano() {
           <div className="row between"><h2>{mo.label} · {wo.name}</h2><span className="badge dark" style={{ fontSize: 13 }}>{totalMinutes(wo)} min</span></div>
           <WorkoutBlocks blocks={wo.blocks} />
           <div className="card cream"><strong>Alla fine:</strong> dedica 5 minuti allo stretching e al rilassamento.</div>
-          <Link to="/allenamento" className="btn btn-primary">▶ Inizia l'allenamento guidato</Link>
+          <Link to={`/allenamento?m=${m}&w=${w}`} className="btn btn-primary">▶ Inizia l'allenamento guidato</Link>
         </>)}
       </div>
       <TabBar />
