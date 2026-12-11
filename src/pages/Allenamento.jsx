@@ -118,7 +118,6 @@ export default function Allenamento() {
               <iframe key={embed} src={embed} title={'Video: ' + cur.name} allow="autoplay; fullscreen" sandbox="allow-scripts allow-same-origin allow-presentation" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 0, zIndex: 1 }} />
               <div aria-hidden="true" style={{ position: 'absolute', top: 0, right: 0, width: 72, height: 72, zIndex: 4, background: '#000', transform: 'translateZ(0)' }} />
             </>}
-            <Watermark light />
             <span className="badge pink" style={{ position: 'absolute', top: 'max(14px, env(safe-area-inset-top))', left: 14, zIndex: 6 }}>Esercizio {idx + 1} di {ex.length}</span>
             {/* il NOSTRO play: tocco sul video = pausa / riprendi (solo con il nostro lettore) */}
             {!embed && (running

@@ -72,7 +72,6 @@ export function VideoPlayer({ src, embed, title, onClose }) {
                 {!playing && <span style={{ width: 72, height: 72, borderRadius: '50%', background: '#fff', color: 'var(--rose)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={30} /></span>}
               </button>
             </>}
-        <Watermark light />
       </div>
       <strong style={{ color: '#fff' }}>{title}</strong>
       <button className="btn btn-light btn-small" onClick={onClose}>Chiudi</button>
