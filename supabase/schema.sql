@@ -26,6 +26,7 @@ create table if not exists public.profiles (
 );
 alter table public.profiles add column if not exists phone text;
 alter table public.profiles add column if not exists notes text;   -- note private di Patrizia
+alter table public.profiles add column if not exists paid_until date; -- abbonamento pagato fino a
 
 -- iscritte create da Patrizia prima che facciano il primo accesso
 create table if not exists public.preiscritte (
@@ -83,7 +84,7 @@ begin
     new.price_label := old.price_label; new.stripe_price_id := old.stripe_price_id;
     new.stripe_customer_id := old.stripe_customer_id; new.start_date := old.start_date;
     new.week_duration_days := old.week_duration_days; new.past_mode := old.past_mode;
-    new.notes := old.notes;
+    new.notes := old.notes; new.paid_until := old.paid_until;
   end if;
   return new;
 end $$;
@@ -162,3 +163,34 @@ drop policy if exists "video: abbonate guardano" on storage.objects;
 create policy "video: abbonate guardano" on storage.objects for select using (
   bucket_id = 'videos' and (public.is_admin() or exists (select 1 from public.profiles where id = auth.uid() and status = 'attiva'))
 );
+
+
+-- ---------- PAGAMENTI E RICEVUTE ----------
+create table if not exists public.payments (
+  id uuid primary key default gen_random_uuid(),
+  number text not null unique,                    -- es. 2026-001
+  member_id uuid references public.profiles(id) on delete set null,
+  member_name text, member_email text,
+  amount numeric(10,2) not null,
+  paid_at date not null,
+  method text,                                    -- Bonifico, Contanti, Satispay, Carta…
+  months int not null default 1,
+  period_from date, period_to date,
+  description text,
+  sent_at timestamptz,                            -- quando l'hai inviata alla cliente
+  voided boolean not null default false,          -- ricevuta annullata
+  created_at timestamptz not null default now()
+);
+alter table public.payments enable row level security;
+drop policy if exists "pagamenti: admin" on public.payments;
+create policy "pagamenti: admin" on public.payments for all using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "pagamenti: la cliente vede le sue ricevute inviate" on public.payments;
+create policy "pagamenti: la cliente vede le sue ricevute inviate" on public.payments for select using (member_id = auth.uid() and sent_at is not null and not voided);
+
+-- impostazioni (intestazione delle ricevute)
+create table if not exists public.settings (key text primary key, value jsonb not null);
+alter table public.settings enable row level security;
+drop policy if exists "impostazioni: tutti leggono" on public.settings;
+create policy "impostazioni: tutti leggono" on public.settings for select using (true);
+drop policy if exists "impostazioni: admin scrive" on public.settings;
+create policy "impostazioni: admin scrive" on public.settings for all using (public.is_admin()) with check (public.is_admin());

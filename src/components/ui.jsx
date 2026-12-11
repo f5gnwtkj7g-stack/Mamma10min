@@ -20,6 +20,7 @@ const ICONS = {
   plus: <><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M12 8v8M8 12h8" /></>,
   calendar: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></>,
   baby: <><circle cx="12" cy="6" r="3" /><path d="M5 21c0-5 3-8 7-8s7 3 7 8" /><path d="M9 16c1 1 2 1.5 3 1.5s2-.5 3-1.5" /></>,
+  euro: <><path d="M17 6.5A6.5 6.5 0 1 0 17 17.5" /><path d="M4 10h9M4 14h9" /></>,
   flame: <path d="M12 2c1 4 5 5.5 5 11a5 5 0 0 1-10 0c0-2.5 1.2-4 2.5-5 .2 1.6.9 2.6 2 3 0-3-.5-6 .5-9z" />
 };
 export function Icon({ name, size = 22, ...rest }) {
@@ -103,7 +104,7 @@ export function useToast() {
 
 export function AdminLayout({ title, eyebrow = 'Console', actions, children }) {
   const { user } = useAuth();
-  const links = [['/console', 'Iscritte', 'users'], ['/console/consulenze', 'Consulenze', 'calendar'], ['/console/libreria', 'Libreria esercizi', 'books'], ['/console/settimane', 'Settimane e timer', 'timer'], ['/console/scheda', 'Crea scheda rapida', 'plus'], ['/console/messaggi', 'Messaggi', 'chat']];
+  const links = [['/console', 'Iscritte', 'users'], ['/console/consulenze', 'Consulenze', 'calendar'], ['/console/libreria', 'Libreria esercizi', 'books'], ['/console/settimane', 'Settimane e timer', 'timer'], ['/console/scheda', 'Crea scheda rapida', 'plus'], ['/console/messaggi', 'Messaggi', 'chat'], ['/console/contabilita', 'Contabilità', 'euro']];
   return (
     <div className="admin">
       <nav aria-label="Menu console">

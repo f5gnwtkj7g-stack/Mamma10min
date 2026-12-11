@@ -36,7 +36,7 @@ export function installProtection() {
   window.addEventListener('keydown', (e) => {
     const k = (e.key || '').toLowerCase();
     const shot = k === 'printscreen' || (e.metaKey && e.shiftKey && ['3', '4', '5', 's'].includes(k)) || (e.shiftKey && (e.metaKey || e.ctrlKey) && k === 's');
-    const print = (e.ctrlKey || e.metaKey) && (k === 'p' || k === 's');
+    const print = (e.ctrlKey || e.metaKey) && (k === 'p' || k === 's') && !document.body.classList.contains('printable');
     if (shot || print) {
       e.preventDefault();
       shield(true);
@@ -45,7 +45,7 @@ export function installProtection() {
     }
   });
   window.addEventListener('keyup', (e) => { if ((e.key || '').toLowerCase() === 'printscreen') { shield(true); try { navigator.clipboard?.writeText(''); } catch { /* */ } setTimeout(() => shield(false), 1500); } });
-  window.addEventListener('beforeprint', () => shield(true));
+  window.addEventListener('beforeprint', () => { if (!document.body.classList.contains('printable')) shield(true); });
   window.addEventListener('afterprint', () => shield(false));
 }
 

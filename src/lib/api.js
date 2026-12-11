@@ -31,7 +31,28 @@ function seed() {
     kudos: {}
   };
 }
-function load() { try { return JSON.parse(localStorage.getItem(KEY)) || seed(); } catch { return seed(); } }
+function load() {
+  let db; try { db = JSON.parse(localStorage.getItem(KEY)) || seed(); } catch { db = seed(); }
+  if (!db.payments) demoPayments(db); // aggiungo pagamenti di esempio anche ai dati di prova già salvati
+  return db;
+}
+// pagamenti di esempio: Giulia in regola, Sara in scadenza, Elena non ha rinnovato
+function demoPayments(db) {
+  const add = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const plan = { 'u-giulia': [10, 39, 30], 'u-sara': [3, 29, 5], 'u-elena': [8, 49, -20] }; // [mesi pagati, €, ultimo pagamento giorni fa → offset]
+  db.payments = []; let n = 0;
+  Object.entries(plan).forEach(([id, [months, eur, shift]]) => {
+    const p = db.profiles.find((x) => x.id === id); if (!p) return;
+    for (let i = months; i >= 1; i--) {
+      const paid = daysAgo(i * 30 + Math.max(0, -shift) - (shift > 0 ? shift : 0));
+      const from = paid, to = add(paid, 29);
+      n += 1;
+      db.payments.push({ id: uid(), number: paid.slice(0, 4) + '-' + String(n).padStart(3, '0'), member_id: id, member_name: p.name, member_email: p.email, amount: eur, paid_at: paid, method: i % 2 ? 'Bonifico' : 'Satispay', months: 1, period_from: from, period_to: to, description: 'Abbonamento MAMMA 10 MIN. · piano ' + (p.plan || 'Personalizzato').toLowerCase(), sent_at: paid, voided: false, created_at: paid });
+      p.paid_until = to;
+    }
+  });
+  db.receipt = db.receipt || { name: 'Patrizia Trameri', address: 'Studio Mow · Livigno (SO)', tax_id: '', footer: 'Ricevuta di pagamento. Grazie per allenarti con me!' };
+}
 function save(db) { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* spazio pieno */ } }
 function mutate(fn) { const db = load(); const r = fn(db); save(db); return r; }
 export function resetDemo() { localStorage.removeItem(KEY); }
@@ -79,6 +100,40 @@ export async function signInWithEmail(email) {
   return { linkSent: true };
 }
 
+// Accesso con email + password (la password provvisoria la crea Patrizia)
+export async function signInWithPassword(email, password) {
+  email = email.trim().toLowerCase();
+  if (DEMO) {
+    const p = load().profiles.find((x) => x.email === email);
+    if (!p || (p.password && p.password !== password)) throw new Error('Email o password non corrette');
+    return mutate((db) => { db.session = p.id; return { demoLoggedIn: true }; });
+  }
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) throw new Error('Email o password non corrette');
+  return { loggedIn: true };
+}
+
+export async function changePassword(password) {
+  if (password.length < 8) throw new Error('Usa almeno 8 caratteri');
+  if (DEMO) return mutate((db) => { const p = db.profiles.find((x) => x.id === db.session); if (p) p.password = password; });
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) throw error;
+}
+
+// password provvisoria facile da dettare: Mamma-4821
+export function tempPassword() { return 'Mamma-' + String(Math.floor(1000 + Math.random() * 9000)); }
+
+async function adminUsers(body) {
+  const { data, error } = await supabase.functions.invoke('admin-users', { body });
+  if (error || data?.error) throw new Error(data?.error || 'Non sono riuscita a completare l\'operazione');
+  return data;
+}
+
+export async function resetMemberPassword(id, password) {
+  if (DEMO) return mutate((db) => { const p = db.profiles.find((x) => x.id === id); if (p) p.password = password; });
+  return adminUsers({ action: 'password', id, password });
+}
+
 export async function signInWithProvider(provider) {
   if (DEMO) return signInWithEmail('giulia@esempio.it'); // in prova entra come cliente di esempio
   const { error } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo: window.location.origin } });
@@ -118,7 +173,7 @@ export async function listMembers() {
 
 // Patrizia crea una nuova iscritta. Nella versione vera resta "invitata"
 // finché la cliente non entra per la prima volta con quella email.
-const MEMBER_FIELDS = ['name', 'email', 'phone', 'notes', 'plan', 'status', 'price_label', 'stripe_price_id', 'start_date', 'week_duration_days'];
+const MEMBER_FIELDS = ['name', 'email', 'phone', 'notes', 'plan', 'status', 'price_label', 'stripe_price_id', 'start_date', 'week_duration_days', 'paid_until'];
 const pick = (o) => Object.fromEntries(MEMBER_FIELDS.filter((k) => o[k] !== undefined).map((k) => [k, o[k] === '' ? null : o[k]]));
 
 export async function createMember(m) {
@@ -126,10 +181,10 @@ export async function createMember(m) {
   if (!row.email) throw new Error('Serve l\'email');
   if (DEMO) return mutate((db) => {
     if (db.profiles.some((p) => p.email === row.email)) throw new Error('Esiste già un\'iscritta con questa email');
-    db.profiles.push({ id: 'u-' + uid(), role: 'member', past_mode: 'hide', week_duration_days: 7, devices: [], referral_code: row.email.split('@')[0].toUpperCase().slice(0, 8) + '10', ...row });
+    db.profiles.push({ id: 'u-' + uid(), role: 'member', past_mode: 'hide', week_duration_days: 7, devices: [], referral_code: row.email.split('@')[0].toUpperCase().slice(0, 8) + '10', password: m.password, ...row });
   });
-  const { error } = await supabase.from('preiscritte').insert(row);
-  if (error) throw new Error(error.code === '23505' ? 'Esiste già un\'iscritta con questa email' : error.message);
+  // crea l'account vero (email + password provvisoria) tramite la funzione sicura
+  return adminUsers({ action: 'create', password: m.password, profile: row });
 }
 
 export async function saveMember(m) {
@@ -141,6 +196,74 @@ export async function saveMember(m) {
   }
   delete row.email; // l'email di accesso di chi è già entrata non si cambia da qui
   return updateProfile(m.id, row);
+}
+
+// ---------- PAGAMENTI E RICEVUTE ----------
+const addDays = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+const addMonths = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setMonth(x.getMonth() + n); return x.toISOString().slice(0, 10); };
+
+export async function listPayments() {
+  if (DEMO) return [...(load().payments || [])].sort((a, b) => (b.paid_at + b.number).localeCompare(a.paid_at + a.number));
+  const { data, error } = await supabase.from('payments').select('*').order('paid_at', { ascending: false }).order('number', { ascending: false });
+  if (error) throw error; return data;
+}
+
+export async function listMyPayments(user) {
+  if (DEMO) return (load().payments || []).filter((x) => x.member_id === user.id && x.sent_at && !x.voided).sort((a, b) => b.paid_at.localeCompare(a.paid_at));
+  const { data } = await supabase.from('payments').select('*').eq('member_id', user.id).not('sent_at', 'is', null).eq('voided', false).order('paid_at', { ascending: false });
+  return data || [];
+}
+
+export async function getPayment(id) {
+  if (DEMO) return (load().payments || []).find((x) => x.id === id) || null;
+  const { data } = await supabase.from('payments').select('*').eq('id', id).single();
+  return data;
+}
+
+// Registro un pagamento: creo la ricevuta numerata e allungo la scadenza dell'abbonamento
+export async function createPayment(member, { amount, paid_at, method, months, description }) {
+  months = Math.max(1, Number(months) || 1);
+  const from = member.paid_until && member.paid_until >= paid_at ? addDays(member.paid_until, 1) : paid_at;
+  const to = addDays(addMonths(from, months), -1);
+  const year = paid_at.slice(0, 4);
+  const all = await listPayments();
+  const last = all.filter((x) => (x.number || '').startsWith(year + '-')).map((x) => Number(x.number.split('-')[1]) || 0);
+  const number = year + '-' + String((last.length ? Math.max(...last) : 0) + 1).padStart(3, '0');
+  const row = { number, member_id: member.id, member_name: member.name || '', member_email: member.email, amount: Number(amount), paid_at, method, months, period_from: from, period_to: to, description, sent_at: null, voided: false };
+  if (DEMO) {
+    return mutate((db) => {
+      const r = { id: uid(), created_at: today(), ...row }; db.payments.push(r);
+      const p = db.profiles.find((x) => x.id === member.id); if (p) { p.paid_until = to; p.status = 'attiva'; if (!p.start_date) p.start_date = paid_at; }
+      return r;
+    });
+  }
+  const { data, error } = await supabase.from('payments').insert(row).select().single();
+  if (error) throw error;
+  await updateProfile(member.id, { paid_until: to, status: 'attiva', ...(member.start_date ? {} : { start_date: paid_at }) });
+  return data;
+}
+
+export async function markPaymentSent(id) {
+  const at = new Date().toISOString();
+  if (DEMO) return mutate((db) => { const x = db.payments.find((y) => y.id === id); if (x) x.sent_at = at; });
+  await supabase.from('payments').update({ sent_at: at }).eq('id', id);
+}
+
+export async function voidPayment(id) {
+  if (DEMO) return mutate((db) => { const x = db.payments.find((y) => y.id === id); if (x) x.voided = true; });
+  await supabase.from('payments').update({ voided: true }).eq('id', id);
+}
+
+export async function getReceiptSettings() {
+  if (DEMO) return load().receipt || {};
+  const { data } = await supabase.from('settings').select('value').eq('key', 'receipt').maybeSingle();
+  return data?.value || { name: 'Patrizia Trameri', address: '', tax_id: '', footer: 'Ricevuta di pagamento. Grazie per allenarti con me!' };
+}
+
+export async function saveReceiptSettings(value) {
+  if (DEMO) return mutate((db) => { db.receipt = value; });
+  const { error } = await supabase.from('settings').upsert({ key: 'receipt', value });
+  if (error) throw error;
 }
 
 // ---------- CONSULENZE ----------

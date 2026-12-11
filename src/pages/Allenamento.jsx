@@ -51,6 +51,7 @@ export default function Allenamento() {
   const [src, setSrc] = useState({ url: '', drive: false, page: '' });
   const [fallback, setFallback] = useState(false); // lettore di Drive di riserva
   const [between, setBetween] = useState(false); // pausa tra un esercizio e l'altro
+  const [showEnd, setShowEnd] = useState(false); // schermata finale con il cuore
   const video = useRef(null);
   const st = useRef({});
   st.current = { mode, idx, left, running, done, W, fallback, src, between };
@@ -80,7 +81,7 @@ export default function Allenamento() {
     const s = st.current;
     const d = { ...s.done, [s.idx]: true };
     setDone(d);
-    if (s.idx + 1 >= s.W.ex.length) { setMode('done'); setRunning(false); logWorkout(user.id); }
+    if (s.idx + 1 >= s.W.ex.length) { finish(Object.values(d).filter(Boolean).length); }
     else { setRunning(false); setBetween(true); } // chiude il video e chiede conferma per il prossimo
   };
 
@@ -97,8 +98,14 @@ export default function Allenamento() {
     return () => clearInterval(t);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // fine (anche anticipata): il cuore si riempie in base agli esercizi fatti
+  const finish = (f) => {
+    const s = st.current; setRunning(false); setBetween(false); setMode('done'); setShowEnd(true);
+    const fatti = typeof f === 'number' ? f : Object.values(s.done).filter(Boolean).length;
+    if (fatti >= Math.ceil(s.W.ex.length / 2)) logWorkout(user.id); // conta per la serie di giorni se ne ha fatti almeno metà
+  };
   const goNext = () => { const s = st.current; setBetween(false); setIdx(s.idx + 1); setLeft(s.W.ex[s.idx + 1].sec); setRunning(true); };
-  const start = () => { setBetween(false); setMode('live'); setIdx(0); setLeft(W.ex[0].sec); setDone({}); setRunning(true); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const start = () => { setBetween(false); setShowEnd(false); setMode('live'); setIdx(0); setLeft(W.ex[0].sec); setDone({}); setRunning(true); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const n = Object.values(done).filter(Boolean).length;
   const embed = fallback && src.drive ? driveEmbed(src.page) : '';
 
@@ -134,7 +141,7 @@ export default function Allenamento() {
               <div style={{ height: 5, borderRadius: 3, background: 'rgba(255,255,255,0.2)', marginBottom: 12 }}><div style={{ height: 5, borderRadius: 3, background: 'var(--pink)', width: Math.round((1 - left / W.ex[idx].sec) * 100) + '%' }} /></div>
               {embed && <div className="small" style={{ marginBottom: 8, color: '#F8DCE7' }}>Avvia il video toccandolo, poi premi «Avvia timer».</div>}
               <div className="row" style={{ gap: 8 }}>
-                <button className="btn" style={{ background: 'rgba(255,255,255,0.16)', color: '#fff', flex: 'none', width: 52, padding: 0 }} onClick={() => { setRunning(false); setMode('idle'); }} aria-label="Esci">✕</button>
+                <button className="btn" style={{ background: 'rgba(255,255,255,0.16)', color: '#fff', flex: 'none', width: 52, padding: 0 }} onClick={() => { if (Object.values(done).some(Boolean)) finish(); else { setRunning(false); setMode('idle'); } }} aria-label="Esci">✕</button>
                 <button className="btn" style={{ background: 'var(--blush)' }} onClick={() => setRunning(!running)}>{running ? '❚❚ Pausa' : (embed && left === W.ex[idx].sec ? '▶ Avvia timer' : '▶ Riprendi')}</button>
                 <button className="btn btn-primary" onClick={next}>Fatto →</button>
               </div>
@@ -148,11 +155,13 @@ export default function Allenamento() {
               <strong style={{ fontSize: 22 }}>{ex[idx + 1]?.name}</strong>
               <span className="small" style={{ color: '#F3E7EC' }}>{ex[idx + 1]?.tip} · {fmt(W.ex[idx + 1]?.sec || 0)}</span>
               <button className="btn btn-primary" style={{ maxWidth: 320, marginTop: 10 }} onClick={goNext}>▶ Inizia</button>
-              <button className="btn" style={{ maxWidth: 320, background: 'rgba(255,255,255,0.14)', color: '#fff' }} onClick={() => { setBetween(false); setMode('idle'); }}>Fermati qui</button>
+              <button className="btn" style={{ maxWidth: 320, background: 'rgba(255,255,255,0.14)', color: '#fff' }} onClick={() => finish()}>Fermati qui</button>
             </div>
           )}
         </div>
       )}
+
+      {mode === 'done' && showEnd && <FineAllenamento fatti={n} totale={ex.length} onClose={() => setShowEnd(false)} />}
 
       <div className="page no-tabs" style={{ paddingBottom: 120 }}>
         {mode !== 'live' && <>
@@ -195,6 +204,69 @@ export default function Allenamento() {
           {mode === 'idle' && <button className="btn btn-primary" onClick={start}>▶ Avvia allenamento</button>}
           {mode === 'done' && <Link to="/oggi" className="btn btn-dark">Torna a Oggi</Link>}
         </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------- schermata finale: cuore che si riempie + frase motivazionale ----------
+const FRASI = {
+  tutto: [
+    'Dieci minuti tuoi, presi e portati a casa. Sei fortissima!',
+    'Ce l’hai fatta, anche oggi. Il tuo corpo ti ringrazia.',
+    'Mamma stanca? Forse. Mamma che non molla? Sicuro!',
+    'Ogni giorno così è un mattoncino: tra un mese ti stupirai.',
+    'Hai trovato tempo per te. È la vittoria più bella.'
+  ],
+  meta: [
+    'Anche metà allenamento è tanto più di zero. Brava!',
+    'Il bimbo ha chiamato? Va benissimo: hai comunque mosso il corpo.',
+    'Non serve la perfezione, serve la costanza. Domani si continua!'
+  ],
+  poco: [
+    'Hai iniziato, ed è la parte più difficile. Domani un pezzetto in più!',
+    'Giornata piena? Ci sta. Anche pochi minuti contano.',
+    'Ogni movimento è un regalo per te. Riprova quando puoi, ti aspetto!'
+  ]
+};
+
+function FineAllenamento({ fatti, totale, onClose }) {
+  const pct = totale ? Math.round((fatti / totale) * 100) : 0;
+  const [fill, setFill] = useState(0);
+  const [num, setNum] = useState(0);
+  const frase = useMemo(() => { const l = pct >= 100 ? FRASI.tutto : pct >= 50 ? FRASI.meta : FRASI.poco; return l[Math.floor(Math.random() * l.length)]; }, [pct]);
+  useEffect(() => {
+    const t0 = performance.now(), dur = 2200; let raf;
+    const tick = (t) => { const k = Math.min(1, (t - t0) / dur); const e = 1 - Math.pow(1 - k, 3); setFill(e * pct); setNum(Math.round(e * pct)); if (k < 1) raf = requestAnimationFrame(tick); };
+    raf = requestAnimationFrame(tick); return () => cancelAnimationFrame(raf);
+  }, [pct]);
+  const H = 'M50 88 C20 66 6 50 6 32 C6 18 17 8 30 8 C39 8 46 13 50 20 C54 13 61 8 70 8 C83 8 94 18 94 32 C94 50 80 66 50 88 Z';
+  const top = 88 - (80 * fill) / 100; // il livello sale dal basso (y=88) all'alto (y=8)
+  return (
+    <div role="dialog" aria-label="Allenamento finito" style={{ position: 'fixed', inset: 0, zIndex: 60, background: 'var(--ink)', color: '#fff', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16, padding: '24px 24px max(24px, env(safe-area-inset-bottom))', textAlign: 'center' }}>
+      <span className="eyebrow" style={{ color: 'var(--pink)' }}>{pct >= 100 ? 'Allenamento completato' : 'Allenamento di oggi'}</span>
+      <div style={{ position: 'relative', width: 'min(78vw, 340px)' }}>
+        <svg viewBox="0 0 100 96" width="100%" aria-hidden="true" style={{ display: 'block', filter: 'drop-shadow(0 10px 30px rgba(242,184,210,0.25))' }}>
+          <defs>
+            <clipPath id="cuore"><path d={H} /></clipPath>
+            <linearGradient id="riemp" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stopColor="#E77FA8" /><stop offset="1" stopColor="#F2B8D2" /></linearGradient>
+          </defs>
+          <path d={H} fill="var(--plum-2)" />
+          <g clipPath="url(#cuore)">
+            <rect x="0" y={top} width="100" height="96" fill="url(#riemp)" />
+            <path d={`M0 ${top} Q12.5 ${top - 3} 25 ${top} T50 ${top} T75 ${top} T100 ${top} V${top + 4} H0 Z`} fill="#F7CFE0" opacity="0.7" />
+          </g>
+          <path d={H} fill="none" stroke="var(--pink)" strokeWidth="1.6" />
+        </svg>
+        <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', paddingBottom: '8%' }}>
+          <span style={{ fontSize: 'clamp(44px, 15vw, 64px)', fontWeight: 800, lineHeight: 1, fontVariantNumeric: 'tabular-nums', textShadow: '0 2px 12px rgba(59,35,48,0.45)' }}>{num}%</span>
+          <span className="small" style={{ fontWeight: 700, textShadow: '0 1px 8px rgba(59,35,48,0.6)' }}>{fatti} di {totale} esercizi</span>
+        </div>
+      </div>
+      <p className="serif" style={{ fontSize: 24, lineHeight: 1.3, margin: 0, maxWidth: 360, opacity: num === pct ? 1 : 0, transition: 'opacity .6s ease' }}>{frase}</p>
+      <div className="stack" style={{ width: '100%', maxWidth: 340, gap: 10, marginTop: 6 }}>
+        <Link to="/oggi" className="btn btn-pink">Torna a Oggi</Link>
+        <button className="btn" style={{ background: 'rgba(255,255,255,0.14)', color: '#fff' }} onClick={onClose}>Rivedi la scheda</button>
       </div>
     </div>
   );

@@ -21,6 +21,8 @@ import Settimane from './pages/admin/Settimane.jsx';
 import SchedaRapida from './pages/admin/SchedaRapida.jsx';
 import Messaggi from './pages/admin/Messaggi.jsx';
 import Consulenze from './pages/admin/Consulenze.jsx';
+import Contabilita from './pages/admin/Contabilita.jsx';
+import Ricevuta from './pages/Ricevuta.jsx';
 
 
 export default function App() {
@@ -59,6 +61,9 @@ export default function App() {
         <Route path="/console/scheda" element={<Admin><SchedaRapida /></Admin>} />
         <Route path="/console/messaggi" element={<Admin><Messaggi /></Admin>} />
         <Route path="/console/consulenze" element={<Admin><Consulenze /></Admin>} />
+        <Route path="/console/contabilita" element={<Admin><Contabilita /></Admin>} />
+        <Route path="/console/ricevuta/:id" element={<Admin><Ricevuta /></Admin>} />
+        <Route path="/ricevuta/:id" element={<Protected><Ricevuta /></Protected>} />
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>
     </AuthCtx.Provider>
