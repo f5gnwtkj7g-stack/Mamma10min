@@ -3,6 +3,7 @@ import { AuthCtx, useAuth } from './lib/auth';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { getUser, onAuthChange, registerDevice, signInWithEmail, signOut, resetDemo } from './lib/api';
 import { DEMO, ADMIN_EMAIL } from './lib/supabase';
+import { VERSIONE } from './versione';
 
 import Benvenuta from './pages/Benvenuta.jsx';
 import Consulenza from './pages/Consulenza.jsx';
@@ -42,6 +43,7 @@ export default function App() {
 
   return (
     <AuthCtx.Provider value={ctx}>
+      <div style={{ background: '#3B2330', color: '#F8DCE7', fontSize: 11, fontWeight: 700, textAlign: 'center', padding: '4px 8px' }}>Ultimo aggiornamento: {VERSIONE}</div>
       {DEMO && <DemoBanner />}
       <Routes>
         <Route path="/" element={user ? <Navigate to={ctx.isAdmin ? '/console' : '/oggi'} /> : <Benvenuta />} />
