@@ -41,20 +41,21 @@ export function TabBar() {
   );
 }
 
-export function Watermark() {
+export function Watermark({ light = false }) {
   const { user } = useAuth();
   const [tick, setTick] = useState(0);
   useEffect(() => { const t = setInterval(() => setTick((x) => x + 1), 15000); return () => clearInterval(t); }, []);
   const now = new Date();
   const t = (user?.email || '') + ' · ' + now.toLocaleDateString('it-IT') + ' ' + now.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
   const shift = (i) => ({ transform: `translateX(${((tick + i) % 3 - 1) * 28}px) rotate(-18deg)` });
+  if (light) return <div className="watermark light" aria-hidden="true"><span style={{ transform: `translate(${(tick % 3 - 1) * 40}px, ${(tick % 2) * 60 - 30}px)` }}>{t}</span></div>;
   return <div className="watermark" aria-hidden="true">{[0, 1, 2].map((i) => <span key={i} style={shift(i)}>{t}</span>)}</div>;
 }
 
 // Video dentro l'app, con il NOSTRO pulsante play (niente controlli di Drive)
 export function VideoPlayer({ src, embed, title, onClose }) {
   const id = /\/file\/d\/([^/]+)/.exec(embed || '')?.[1];
-  const direct = id ? `https://drive.usercontent.google.com/download?id=${id}&export=download` : src;
+  const direct = id ? `https://drive.usercontent.google.com/download?id=${id}&export=download&confirm=t` : src;
   const [fallback, setFallback] = useState(false);
   const [playing, setPlaying] = useState(false);
   const ref = React.useRef(null);
@@ -63,7 +64,7 @@ export function VideoPlayer({ src, embed, title, onClose }) {
     <div className="player protected" role="dialog" aria-label={'Video: ' + title} onClick={onClose}>
       <div className="frame" onClick={(e) => e.stopPropagation()}>
         {fallback && embed
-          ? <><iframe src={embed} title={title} allow="autoplay; fullscreen" sandbox="allow-scripts allow-same-origin allow-presentation" /><div aria-hidden="true" style={{ position: 'absolute', top: 0, right: 0, width: 64, height: 64, zIndex: 3, background: '#000' }} /></>
+          ? <><iframe src={embed} title={title} allow="autoplay; fullscreen" sandbox="allow-scripts allow-same-origin allow-presentation" /><div aria-hidden="true" style={{ position: 'absolute', top: 0, right: 0, width: 72, height: 72, zIndex: 4, background: '#000', transform: 'translateZ(0)' }} /></>
           : <>
               <video ref={ref} src={direct} autoPlay playsInline loop controls={false} controlsList="nodownload noplaybackrate noremoteplayback" disablePictureInPicture disableRemotePlayback
                 onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => setFallback(true)} onContextMenu={(e) => e.preventDefault()} style={{ objectFit: 'contain' }} />
@@ -71,7 +72,7 @@ export function VideoPlayer({ src, embed, title, onClose }) {
                 {!playing && <span style={{ width: 72, height: 72, borderRadius: '50%', background: '#fff', color: 'var(--rose)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={30} /></span>}
               </button>
             </>}
-        <Watermark />
+        <Watermark light />
       </div>
       <strong style={{ color: '#fff' }}>{title}</strong>
       <button className="btn btn-light btn-small" onClick={onClose}>Chiudi</button>
