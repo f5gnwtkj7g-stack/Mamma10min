@@ -108,9 +108,39 @@ export async function updateProfile(id, patch) {
 
 export async function listMembers() {
   if (DEMO) return load().profiles.filter((p) => p.role !== 'admin');
-  const { data, error } = await supabase.from('profiles').select('*').neq('role', 'admin').order('created_at', { ascending: false });
+  const [{ data, error }, pre] = await Promise.all([
+    supabase.from('profiles').select('*').neq('role', 'admin').order('created_at', { ascending: false }),
+    supabase.from('preiscritte').select('*').order('created_at', { ascending: false })
+  ]);
   if (error) throw error;
-  return data;
+  return [...(pre.data || []).map((x) => ({ ...x, id: 'pre:' + x.email, invited: true })), ...data];
+}
+
+// Patrizia crea una nuova iscritta. Nella versione vera resta "invitata"
+// finché la cliente non entra per la prima volta con quella email.
+const MEMBER_FIELDS = ['name', 'email', 'phone', 'notes', 'plan', 'status', 'price_label', 'stripe_price_id', 'start_date', 'week_duration_days'];
+const pick = (o) => Object.fromEntries(MEMBER_FIELDS.filter((k) => o[k] !== undefined).map((k) => [k, o[k] === '' ? null : o[k]]));
+
+export async function createMember(m) {
+  const row = pick({ ...m, email: (m.email || '').trim().toLowerCase() });
+  if (!row.email) throw new Error('Serve l\'email');
+  if (DEMO) return mutate((db) => {
+    if (db.profiles.some((p) => p.email === row.email)) throw new Error('Esiste già un\'iscritta con questa email');
+    db.profiles.push({ id: 'u-' + uid(), role: 'member', past_mode: 'hide', week_duration_days: 7, devices: [], referral_code: row.email.split('@')[0].toUpperCase().slice(0, 8) + '10', ...row });
+  });
+  const { error } = await supabase.from('preiscritte').insert(row);
+  if (error) throw new Error(error.code === '23505' ? 'Esiste già un\'iscritta con questa email' : error.message);
+}
+
+export async function saveMember(m) {
+  const row = pick(m);
+  if (DEMO) return updateProfile(m.id, row);
+  if (m.invited) {
+    const { error } = await supabase.from('preiscritte').update(row).eq('email', m.id.slice(4));
+    if (error) throw error; return;
+  }
+  delete row.email; // l'email di accesso di chi è già entrata non si cambia da qui
+  return updateProfile(m.id, row);
 }
 
 // ---------- CONSULENZE ----------

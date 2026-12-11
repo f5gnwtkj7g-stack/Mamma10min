@@ -24,6 +24,20 @@ create table if not exists public.profiles (
   devices jsonb not null default '[]',
   created_at timestamptz not null default now()
 );
+alter table public.profiles add column if not exists phone text;
+alter table public.profiles add column if not exists notes text;   -- note private di Patrizia
+
+-- iscritte create da Patrizia prima che facciano il primo accesso
+create table if not exists public.preiscritte (
+  email text primary key,
+  name text, phone text, notes text,
+  plan text default 'Personalizzato',
+  status text not null default 'in_attesa',
+  price_label text, stripe_price_id text,
+  start_date date,
+  week_duration_days int not null default 7,
+  created_at timestamptz not null default now()
+);
 
 create or replace function public.is_admin() returns boolean language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.profiles where id = auth.uid() and role = 'admin')
@@ -39,6 +53,13 @@ begin
     case when lower(new.email) = lower(public.admin_email()) then 'admin' else 'member' end,
     upper(substr(regexp_replace(split_part(new.email, '@', 1), '[^a-zA-Z]', '', 'g'), 1, 8)) || substr(md5(new.id::text), 1, 2)
   ) on conflict (id) do nothing;
+  -- se Patrizia l'aveva già creata, copio i suoi dati nel profilo
+  update public.profiles p set
+    name = coalesce(x.name, p.name), phone = x.phone, notes = x.notes, plan = coalesce(x.plan, p.plan),
+    status = x.status, price_label = x.price_label, stripe_price_id = x.stripe_price_id,
+    start_date = x.start_date, week_duration_days = x.week_duration_days
+  from public.preiscritte x where p.id = new.id and lower(x.email) = lower(new.email);
+  delete from public.preiscritte where lower(email) = lower(new.email);
   return new;
 end $$;
 drop trigger if exists on_auth_user_created on auth.users;
@@ -50,6 +71,10 @@ create policy "profilo: leggo il mio" on public.profiles for select using (id = 
 drop policy if exists "profilo: modifico il mio" on public.profiles;
 create policy "profilo: modifico il mio" on public.profiles for update using (id = auth.uid() or public.is_admin());
 
+alter table public.preiscritte enable row level security;
+drop policy if exists "preiscritte: solo admin" on public.preiscritte;
+create policy "preiscritte: solo admin" on public.preiscritte for all using (public.is_admin()) with check (public.is_admin());
+
 -- la cliente NON può cambiarsi da sola piano, stato, prezzo o ruolo
 create or replace function public.protect_profile() returns trigger language plpgsql as $$
 begin
@@ -58,6 +83,7 @@ begin
     new.price_label := old.price_label; new.stripe_price_id := old.stripe_price_id;
     new.stripe_customer_id := old.stripe_customer_id; new.start_date := old.start_date;
     new.week_duration_days := old.week_duration_days; new.past_mode := old.past_mode;
+    new.notes := old.notes;
   end if;
   return new;
 end $$;
