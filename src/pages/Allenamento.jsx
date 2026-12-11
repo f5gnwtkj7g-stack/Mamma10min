@@ -38,7 +38,13 @@ function ExerciseVideo({ ex, name }) {
       <span className="badge pink" style={{ position: 'absolute', left: 12, bottom: 12 }}>Video in arrivo per «{name}»</span>
     </>
   );
-  if (embed) return <iframe key={embed} src={embed} title={'Video: ' + name} allow="autoplay; fullscreen" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 0 }} />;
+  if (embed) return (
+    <>
+      <iframe key={embed} src={embed} title={'Video: ' + name} allow="autoplay; fullscreen" sandbox="allow-scripts allow-same-origin allow-presentation" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 0 }} />
+      {/* copre il pulsante "apri in Drive" del lettore */}
+      <div aria-hidden="true" style={{ position: 'absolute', top: 0, right: 0, width: 90, height: 70, zIndex: 3 }} />
+    </>
+  );
   return <video key={url} src={url} autoPlay muted loop playsInline controlsList="nodownload noplaybackrate noremoteplayback" disablePictureInPicture disableRemotePlayback onContextMenu={(e) => e.preventDefault()} />;
 }
 

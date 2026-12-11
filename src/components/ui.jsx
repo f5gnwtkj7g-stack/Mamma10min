@@ -57,7 +57,7 @@ export function VideoPlayer({ src, embed, title, onClose }) {
     <div className="player protected" role="dialog" aria-label={'Video: ' + title} onClick={onClose}>
       <div className="frame" onClick={(e) => e.stopPropagation()}>
         {embed
-          ? <iframe src={embed} title={title} allow="autoplay; fullscreen" sandbox="allow-scripts allow-same-origin allow-presentation" />
+          ? <><iframe src={embed} title={title} allow="autoplay; fullscreen" sandbox="allow-scripts allow-same-origin allow-presentation" /><div aria-hidden="true" style={{ position: 'absolute', top: 0, right: 0, width: 90, height: 70, zIndex: 3 }} /></>
           : <video src={src} controls autoPlay playsInline controlsList="nodownload noplaybackrate noremoteplayback" disablePictureInPicture disableRemotePlayback onContextMenu={(e) => e.preventDefault()} />}
         <Watermark />
       </div>
