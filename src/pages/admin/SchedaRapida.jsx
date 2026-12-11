@@ -105,7 +105,7 @@ export default function SchedaRapida() {
             {b.ex.map((r, ri) => (
               <div key={ri} className="row wrap" style={{ gap: 8 }}>
                 <span className="num">{ri + 1}</span>
-                <input list="libreria" aria-label="Esercizio" className="input" style={{ flex: '3 1 220px', width: 'auto', minWidth: 0 }} value={r.n} onChange={(e) => updRow(bi, ri, { n: e.target.value })} placeholder="Esercizio" />
+                <input list="libreria" aria-label="Esercizio" className="input" style={{ flex: '3 1 220px', width: 'auto', minWidth: 0 }} value={r.n} onChange={(e) => { const n = e.target.value; const hit = LIB.find((x) => x.n.toLowerCase() === n.trim().toLowerCase()); updRow(bi, ri, hit?.v && !r.v ? { n, v: hit.v } : { n }); }} placeholder="Esercizio" />
                 <input aria-label="Ripetizioni o tempo" className="input" style={{ flex: '1 1 110px', width: 'auto', minWidth: 0 }} value={r.d} onChange={(e) => updRow(bi, ri, { d: e.target.value })} placeholder="Rip. / tempo" />
                 <input aria-label="Note" className="input" style={{ flex: '2 1 160px', width: 'auto', minWidth: 0 }} value={r.note} onChange={(e) => updRow(bi, ri, { note: e.target.value })} placeholder="Note (facoltative)" />
                 <button type="button" className={'chip ' + (r.v ? 'on-rose' : '')} onClick={() => pickVideo(bi, ri)}>{r.v ? 'Video ✓' : '+ Video'}</button>
