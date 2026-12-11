@@ -51,14 +51,26 @@ export function Watermark() {
   return <div className="watermark" aria-hidden="true">{[0, 1, 2].map((i) => <span key={i} style={shift(i)}>{t}</span>)}</div>;
 }
 
-// Video dentro l'app: niente download, niente picture-in-picture, niente menu
+// Video dentro l'app, con il NOSTRO pulsante play (niente controlli di Drive)
 export function VideoPlayer({ src, embed, title, onClose }) {
+  const id = /\/file\/d\/([^/]+)/.exec(embed || '')?.[1];
+  const direct = id ? `https://drive.usercontent.google.com/download?id=${id}&export=download` : src;
+  const [fallback, setFallback] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const ref = React.useRef(null);
+  const toggle = () => { const v = ref.current; if (!v) return; if (v.paused) v.play().catch(() => {}); else v.pause(); };
   return (
     <div className="player protected" role="dialog" aria-label={'Video: ' + title} onClick={onClose}>
       <div className="frame" onClick={(e) => e.stopPropagation()}>
-        {embed
-          ? <><iframe src={embed} title={title} allow="autoplay; fullscreen" sandbox="allow-scripts allow-same-origin allow-presentation" /><div aria-hidden="true" style={{ position: 'absolute', top: 0, right: 0, width: 90, height: 70, zIndex: 3 }} /></>
-          : <video src={src} controls autoPlay playsInline controlsList="nodownload noplaybackrate noremoteplayback" disablePictureInPicture disableRemotePlayback onContextMenu={(e) => e.preventDefault()} />}
+        {fallback && embed
+          ? <><iframe src={embed} title={title} allow="autoplay; fullscreen" sandbox="allow-scripts allow-same-origin allow-presentation" /><div aria-hidden="true" style={{ position: 'absolute', top: 0, right: 0, width: 64, height: 64, zIndex: 3, background: '#000' }} /></>
+          : <>
+              <video ref={ref} src={direct} autoPlay playsInline loop controls={false} controlsList="nodownload noplaybackrate noremoteplayback" disablePictureInPicture disableRemotePlayback
+                onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => setFallback(true)} onContextMenu={(e) => e.preventDefault()} style={{ objectFit: 'contain' }} />
+              <button onClick={toggle} aria-label={playing ? 'Pausa' : 'Play'} style={{ position: 'absolute', inset: 0, zIndex: 5, border: 0, cursor: 'pointer', background: playing ? 'transparent' : 'rgba(59,35,48,0.35)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                {!playing && <span style={{ width: 72, height: 72, borderRadius: '50%', background: '#fff', color: 'var(--rose)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={30} /></span>}
+              </button>
+            </>}
         <Watermark />
       </div>
       <strong style={{ color: '#fff' }}>{title}</strong>

@@ -24,28 +24,14 @@ function buildFromPlan(m, w) {
   if (!wo) return null;
   const ex = [];
   wo.blocks.forEach((b) => b.ex.forEach((e) => ex.push({ name: e.n, tip: [b.title, prettyDetail(e.d)].filter(Boolean).join(' · '), sec: secondsFor(e, b), v: e.v, f: e.f, bn: e.n, bt: BABY_TIP })));
-  return { title: `${PIANO[m].label} · ${wo.name}`, tag: 'Il tuo piano', intro: 'Segui il video: il timer passa da solo all’esercizio successivo. Alla fine 5 minuti di stretching.', ex };
+  return { title: `${PIANO[m].label} · ${wo.name}`, tag: 'Il tuo piano', intro: 'Premi play: il video e il timer partono insieme e passano da soli all’esercizio successivo. Alla fine 5 minuti di stretching.', ex };
 }
 
-// Video dell'esercizio a metà schermo
-function ExerciseVideo({ ex, name }) {
-  const [url, setUrl] = useState('');
-  useEffect(() => { let ok = true; setUrl(''); bestVideo(ex).then((r) => ok && setUrl(r.url)); return () => { ok = false; }; }, [ex]);
-  const embed = driveEmbed(url);
-  if (!url) return (
-    <>
-      <img src="/img/allenamento.jpg" alt="" style={{ opacity: 0.6, objectPosition: '60% 35%' }} />
-      <span className="badge pink" style={{ position: 'absolute', left: 12, bottom: 12 }}>Video in arrivo per «{name}»</span>
-    </>
-  );
-  if (embed) return (
-    <>
-      <iframe key={embed} src={embed} title={'Video: ' + name} allow="autoplay; fullscreen" sandbox="allow-scripts allow-same-origin allow-presentation" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 0 }} />
-      {/* copre il pulsante "apri in Drive" del lettore */}
-      <div aria-hidden="true" style={{ position: 'absolute', top: 0, right: 0, width: 90, height: 70, zIndex: 3 }} />
-    </>
-  );
-  return <video key={url} src={url} autoPlay muted loop playsInline controlsList="nodownload noplaybackrate noremoteplayback" disablePictureInPicture disableRemotePlayback onContextMenu={(e) => e.preventDefault()} />;
+// Da un link Drive ricavo il file video diretto, da riprodurre con il NOSTRO lettore.
+// Se Google non lo consegna, si passa al lettore di Drive come riserva.
+function driveDirect(url) {
+  const m = /drive\.google\.com\/file\/d\/([^/]+)/.exec(url || '');
+  return m ? `https://drive.usercontent.google.com/download?id=${m[1]}&export=download` : '';
 }
 
 export default function Allenamento() {
@@ -59,49 +45,91 @@ export default function Allenamento() {
   const [mode, setMode] = useState('idle'); // idle | live | done
   const [idx, setIdx] = useState(0);
   const [left, setLeft] = useState(W.ex[0].sec);
-  const [paused, setPaused] = useState(false);
+  const [running, setRunning] = useState(false); // video + timer in corso
   const [baby, setBaby] = useState(false);
   const [done, setDone] = useState({});
+  const [src, setSrc] = useState({ url: '', drive: false, page: '' });
+  const [fallback, setFallback] = useState(false); // lettore di Drive di riserva
+  const video = useRef(null);
   const st = useRef({});
-  st.current = { mode, idx, left, paused, done, W };
+  st.current = { mode, idx, left, running, done, W, fallback, src };
 
   const ex = W.ex.map((e) => (baby ? { ...e, name: e.bn || e.name, tip: e.bt || BABY_TIP } : e));
+  const cur = ex[idx];
+
+  // carico il video dell'esercizio corrente
+  useEffect(() => {
+    if (mode !== 'live') return undefined;
+    let ok = true;
+    setFallback(false);
+    bestVideo(W.ex[idx]).then((r) => {
+      if (!ok) return;
+      setSrc(r.drive ? { url: driveDirect(r.url) || r.url, drive: true, page: r.url } : { url: r.url, drive: false, page: '' });
+    });
+    return () => { ok = false; };
+  }, [idx, mode, W]);
+
+  // il video segue il pulsante play/pausa del sito
+  useEffect(() => {
+    const v = video.current; if (!v) return;
+    if (running) v.play().catch(() => {}); else v.pause();
+  }, [running, src]);
 
   const next = () => {
     const s = st.current;
     const d = { ...s.done, [s.idx]: true };
     setDone(d);
-    if (s.idx + 1 >= s.W.ex.length) { setMode('done'); logWorkout(user.id); }
-    else { setIdx(s.idx + 1); setLeft(s.W.ex[s.idx + 1].sec); }
+    if (s.idx + 1 >= s.W.ex.length) { setMode('done'); setRunning(false); logWorkout(user.id); }
+    else { setIdx(s.idx + 1); setLeft(s.W.ex[s.idx + 1].sec); } // continua da solo con il prossimo
   };
 
+  // timer: scorre solo mentre l'allenamento è in corso E il video sta davvero andando
   useEffect(() => {
     const t = setInterval(() => {
       const s = st.current;
-      if (s.mode !== 'live' || s.paused) return;
+      if (s.mode !== 'live' || !s.running) return;
+      const v = video.current;
+      const usingOurPlayer = s.src.url && !s.fallback;
+      if (usingOurPlayer && v && (v.paused || v.readyState < 3)) return; // video in caricamento: aspetto
       if (s.left > 1) setLeft(s.left - 1); else next();
     }, 1000);
     return () => clearInterval(t);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const start = () => { setMode('live'); setIdx(0); setLeft(W.ex[0].sec); setPaused(false); setDone({}); window.scrollTo({ top: 0, behavior: 'smooth' }); };
-  const cur = ex[idx];
+  const start = () => { setMode('live'); setIdx(0); setLeft(W.ex[0].sec); setDone({}); setRunning(true); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const n = Object.values(done).filter(Boolean).length;
+  const embed = fallback && src.drive ? driveEmbed(src.page) : '';
 
   return (
     <div className="app" style={{ minHeight: '100vh' }}>
-      {/* Durante l'allenamento il video occupa la metà alta dello schermo e resta fisso */}
       {mode === 'live' && (
         <div className="protected" style={{ position: 'sticky', top: 0, zIndex: 15, background: 'var(--ink)' }}>
-          <div style={{ position: 'relative', height: '50vh', minHeight: 220, overflow: 'hidden' }}>
-            <ExerciseVideo ex={W.ex[idx]} name={cur.name} />
+          <div style={{ position: 'relative', height: '50vh', minHeight: 220, overflow: 'hidden', background: '#000' }}>
+            {!src.url && <img src="/img/allenamento.jpg" alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: 0.6 }} />}
+            {src.url && !embed && (
+              <video ref={video} src={src.url} playsInline loop preload="auto" controls={false}
+                controlsList="nodownload noplaybackrate noremoteplayback" disablePictureInPicture disableRemotePlayback
+                onContextMenu={(e) => e.preventDefault()} onError={() => setFallback(true)}
+                style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain' }} />
+            )}
+            {embed && <>
+              <iframe key={embed} src={embed} title={'Video: ' + cur.name} allow="autoplay; fullscreen" sandbox="allow-scripts allow-same-origin allow-presentation" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 0 }} />
+              <div aria-hidden="true" style={{ position: 'absolute', top: 0, right: 0, width: 64, height: 64, zIndex: 3, background: '#000' }} />
+            </>}
             <Watermark />
-            <span className="badge pink" style={{ position: 'absolute', top: 12, left: 12, zIndex: 4 }}>Esercizio {idx + 1} di {ex.length}</span>
+            <span className="badge pink" style={{ position: 'absolute', top: 12, left: 12, zIndex: 6 }}>Esercizio {idx + 1} di {ex.length}</span>
+            {/* il NOSTRO pulsante play: copre il video quando è in pausa; un tocco sul video mette in pausa */}
+            {!embed && (running
+              ? <button onClick={() => setRunning(false)} aria-label="Metti in pausa" style={{ position: 'absolute', inset: 0, zIndex: 5, border: 0, background: 'transparent', cursor: 'pointer' }} />
+              : <button onClick={() => setRunning(true)} aria-label="Avvia video e timer" style={{ position: 'absolute', inset: 0, zIndex: 5, border: 0, background: 'rgba(59,35,48,0.35)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <span style={{ width: 76, height: 76, borderRadius: '50%', background: '#fff', color: 'var(--rose)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={32} /></span>
+                </button>)}
           </div>
           <div className="row between" style={{ padding: '10px 16px', color: '#fff', alignItems: 'flex-end' }}>
             <div className="stack" style={{ gap: 0, minWidth: 0 }}><strong style={{ fontSize: 18 }}>{cur.name}</strong><span className="small" style={{ color: '#F3E7EC' }}>{cur.tip}</span></div>
             <span style={{ fontSize: 34, fontWeight: 800, lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>{fmt(left)}</span>
           </div>
+          {embed && <div className="small" style={{ padding: '0 16px 8px', color: '#F8DCE7' }}>Questo video si apre con il lettore di riserva: avvialo dal video e usa «Pausa» qui sotto per il timer.</div>}
           <div style={{ height: 5, background: 'var(--plum-2)' }}><div style={{ height: 5, background: 'var(--pink)', width: Math.round((1 - left / W.ex[idx].sec) * 100) + '%' }} /></div>
         </div>
       )}
@@ -145,7 +173,7 @@ export default function Allenamento() {
       <div style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 20, background: '#fff', borderTop: '1px solid var(--line)', padding: '12px 20px max(24px, env(safe-area-inset-bottom))' }}>
         <div style={{ maxWidth: 440, margin: '0 auto' }}>
           {mode === 'idle' && <button className="btn btn-primary" onClick={start}>▶ Avvia allenamento</button>}
-          {mode === 'live' && <div className="row"><button className="btn" style={{ background: 'var(--blush)' }} onClick={() => setPaused(!paused)}>{paused ? '▶ Riprendi' : '❚❚ Pausa'}</button><button className="btn btn-primary" onClick={next}>Avanti →</button></div>}
+          {mode === 'live' && <div className="row"><button className="btn" style={{ background: 'var(--blush)' }} onClick={() => setRunning(!running)}>{running ? '❚❚ Pausa' : '▶ Riprendi'}</button><button className="btn btn-primary" onClick={next}>Avanti →</button></div>}
           {mode === 'done' && <Link to="/oggi" className="btn btn-dark">Torna a Oggi</Link>}
         </div>
       </div>
