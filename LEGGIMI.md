@@ -51,6 +51,7 @@ Scrivi sempre cosa vuoi cambiare **e** dove, per esempio:
    - `VITE_SUPABASE_ANON_KEY` = anon key
    - `VITE_ADMIN_EMAIL` = la tua email
    - `VITE_WHATSAPP` = il tuo numero (es. 393791234567)
+   - `VITE_LIVE` = `true` (finché è `false` o manca, l'app resta in modalità prova)
 5. **Authentication → URL Configuration**: in *Site URL* metti l'indirizzo dell'app.
 6. **Login con Google e Apple**: *Authentication → Providers* → attiva Google (serve un progetto Google Cloud) e Apple (serve l'account sviluppatore Apple, a pagamento). L'accesso con email funziona subito.
 
