@@ -24,7 +24,7 @@ function buildFromPlan(m, w) {
   if (!wo) return null;
   const ex = [];
   wo.blocks.forEach((b) => b.ex.forEach((e) => ex.push({ name: e.n, tip: [b.title, prettyDetail(e.d)].filter(Boolean).join(' · '), sec: secondsFor(e, b), v: e.v, f: e.f, bn: e.n, bt: BABY_TIP })));
-  return { title: `${PIANO[m].label} · ${wo.name}`, tag: 'Il tuo piano', intro: 'Premi play: il video e il timer partono insieme e passano da soli all’esercizio successivo. Alla fine 5 minuti di stretching.', ex };
+  return { title: `${PIANO[m].label} · ${wo.name}`, tag: 'Il tuo piano', intro: 'Ogni esercizio parte a tutto schermo con il timer sopra al video. Finito il tempo, ti chiedo se sei pronta per il prossimo. Alla fine 5 minuti di stretching.', ex };
 }
 
 // Da un link Drive ricavo il file video diretto, da riprodurre con il NOSTRO lettore.
@@ -50,9 +50,10 @@ export default function Allenamento() {
   const [done, setDone] = useState({});
   const [src, setSrc] = useState({ url: '', drive: false, page: '' });
   const [fallback, setFallback] = useState(false); // lettore di Drive di riserva
+  const [between, setBetween] = useState(false); // pausa tra un esercizio e l'altro
   const video = useRef(null);
   const st = useRef({});
-  st.current = { mode, idx, left, running, done, W, fallback, src };
+  st.current = { mode, idx, left, running, done, W, fallback, src, between };
 
   const ex = W.ex.map((e) => (baby ? { ...e, name: e.bn || e.name, tip: e.bt || BABY_TIP } : e));
   const cur = ex[idx];
@@ -72,7 +73,7 @@ export default function Allenamento() {
   // il video segue il pulsante play/pausa del sito
   useEffect(() => {
     const v = video.current; if (!v) return;
-    if (running) v.play().catch(() => {}); else v.pause();
+    if (running) v.play().catch(() => setRunning(false)); else v.pause(); // se il telefono blocca l'avvio, mostro il play rosa
   }, [running, src]);
 
   const next = () => {
@@ -80,14 +81,14 @@ export default function Allenamento() {
     const d = { ...s.done, [s.idx]: true };
     setDone(d);
     if (s.idx + 1 >= s.W.ex.length) { setMode('done'); setRunning(false); logWorkout(user.id); }
-    else { setIdx(s.idx + 1); setLeft(s.W.ex[s.idx + 1].sec); } // continua da solo con il prossimo
+    else { setRunning(false); setBetween(true); } // chiude il video e chiede conferma per il prossimo
   };
 
   // timer: scorre solo mentre l'allenamento è in corso E il video sta davvero andando
   useEffect(() => {
     const t = setInterval(() => {
       const s = st.current;
-      if (s.mode !== 'live' || !s.running) return;
+      if (s.mode !== 'live' || !s.running || s.between) return;
       const v = video.current;
       const usingOurPlayer = s.src.url && !s.fallback;
       if (usingOurPlayer && v && (v.paused || v.readyState < 3)) return; // video in caricamento: aspetto
@@ -96,15 +97,16 @@ export default function Allenamento() {
     return () => clearInterval(t);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const start = () => { setMode('live'); setIdx(0); setLeft(W.ex[0].sec); setDone({}); setRunning(true); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const goNext = () => { const s = st.current; setBetween(false); setIdx(s.idx + 1); setLeft(s.W.ex[s.idx + 1].sec); setRunning(true); };
+  const start = () => { setBetween(false); setMode('live'); setIdx(0); setLeft(W.ex[0].sec); setDone({}); setRunning(true); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const n = Object.values(done).filter(Boolean).length;
   const embed = fallback && src.drive ? driveEmbed(src.page) : '';
 
   return (
     <div className="app" style={{ minHeight: '100vh' }}>
       {mode === 'live' && (
-        <div className="protected" style={{ position: 'sticky', top: 0, zIndex: 15, background: 'var(--ink)' }}>
-          <div style={{ position: 'relative', height: '50vh', minHeight: 220, overflow: 'hidden', background: '#000' }}>
+        <div className="protected" style={{ position: 'fixed', inset: 0, zIndex: 50, background: '#000', color: '#fff' }}>
+          {!between && <>
             {!src.url && <img src="/img/allenamento.jpg" alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: 0.6 }} />}
             {src.url && !embed && (
               <video ref={video} src={src.url} playsInline loop preload="auto" controls={false}
@@ -114,23 +116,42 @@ export default function Allenamento() {
             )}
             {embed && <>
               <iframe key={embed} src={embed} title={'Video: ' + cur.name} allow="autoplay; fullscreen" sandbox="allow-scripts allow-same-origin allow-presentation" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 0, zIndex: 1 }} />
-              <div aria-hidden="true" style={{ position: 'absolute', top: 0, right: 0, width: 72, height: 72, zIndex: 4, background: '#000', transform: 'translateZ(0)', pointerEvents: 'auto' }} />
+              <div aria-hidden="true" style={{ position: 'absolute', top: 0, right: 0, width: 72, height: 72, zIndex: 4, background: '#000', transform: 'translateZ(0)' }} />
             </>}
             <Watermark light />
-            <span className="badge pink" style={{ position: 'absolute', top: 12, left: 12, zIndex: 6 }}>Esercizio {idx + 1} di {ex.length}</span>
-            {/* il NOSTRO pulsante play: copre il video quando è in pausa; un tocco sul video mette in pausa */}
+            <span className="badge pink" style={{ position: 'absolute', top: 'max(14px, env(safe-area-inset-top))', left: 14, zIndex: 6 }}>Esercizio {idx + 1} di {ex.length}</span>
+            {/* il NOSTRO play: tocco sul video = pausa / riprendi (solo con il nostro lettore) */}
             {!embed && (running
               ? <button onClick={() => setRunning(false)} aria-label="Metti in pausa" style={{ position: 'absolute', inset: 0, zIndex: 5, border: 0, background: 'transparent', cursor: 'pointer' }} />
               : <button onClick={() => setRunning(true)} aria-label="Avvia video e timer" style={{ position: 'absolute', inset: 0, zIndex: 5, border: 0, background: 'rgba(59,35,48,0.35)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <span style={{ width: 76, height: 76, borderRadius: '50%', background: '#fff', color: 'var(--rose)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={32} /></span>
+                  <span style={{ width: 84, height: 84, borderRadius: '50%', background: '#fff', color: 'var(--rose)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={36} /></span>
                 </button>)}
-          </div>
-          <div className="row between" style={{ padding: '10px 16px', color: '#fff', alignItems: 'flex-end' }}>
-            <div className="stack" style={{ gap: 0, minWidth: 0 }}><strong style={{ fontSize: 18 }}>{cur.name}</strong><span className="small" style={{ color: '#F3E7EC' }}>{cur.tip}</span></div>
-            <span style={{ fontSize: 34, fontWeight: 800, lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>{fmt(left)}</span>
-          </div>
-          {embed && <div className="small" style={{ padding: '0 16px 8px', color: '#F8DCE7' }}>Avvia il video toccandolo, poi premi «Avvia timer» qui sotto.</div>}
-          <div style={{ height: 5, background: 'var(--plum-2)' }}><div style={{ height: 5, background: 'var(--pink)', width: Math.round((1 - left / W.ex[idx].sec) * 100) + '%' }} /></div>
+            {/* timer in basso, sopra al video */}
+            <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 7, padding: '40px 16px max(18px, env(safe-area-inset-bottom))', background: 'linear-gradient(transparent, rgba(30,15,22,0.92) 45%)' }}>
+              <div className="row between" style={{ alignItems: 'flex-end', marginBottom: 8 }}>
+                <div className="stack" style={{ gap: 0, minWidth: 0 }}><strong style={{ fontSize: 18 }}>{cur.name}</strong><span className="small" style={{ color: '#F3E7EC' }}>{cur.tip}</span></div>
+                <span style={{ fontSize: 44, fontWeight: 800, lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>{fmt(left)}</span>
+              </div>
+              <div style={{ height: 5, borderRadius: 3, background: 'rgba(255,255,255,0.2)', marginBottom: 12 }}><div style={{ height: 5, borderRadius: 3, background: 'var(--pink)', width: Math.round((1 - left / W.ex[idx].sec) * 100) + '%' }} /></div>
+              {embed && <div className="small" style={{ marginBottom: 8, color: '#F8DCE7' }}>Avvia il video toccandolo, poi premi «Avvia timer».</div>}
+              <div className="row" style={{ gap: 8 }}>
+                <button className="btn" style={{ background: 'rgba(255,255,255,0.16)', color: '#fff', flex: 'none', width: 52, padding: 0 }} onClick={() => { setRunning(false); setMode('idle'); }} aria-label="Esci">✕</button>
+                <button className="btn" style={{ background: 'var(--blush)' }} onClick={() => setRunning(!running)}>{running ? '❚❚ Pausa' : (embed && left === W.ex[idx].sec ? '▶ Avvia timer' : '▶ Riprendi')}</button>
+                <button className="btn btn-primary" onClick={next}>Fatto →</button>
+              </div>
+            </div>
+          </>}
+          {between && (
+            <div style={{ position: 'absolute', inset: 0, background: 'var(--ink)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 14, padding: 24, textAlign: 'center' }}>
+              <span style={{ width: 64, height: 64, borderRadius: '50%', background: '#2F7A62', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 30 }}>✓</span>
+              <span className="serif" style={{ fontSize: 30 }}>Brava!</span>
+              <span style={{ color: '#F3E7EC' }}>Prossimo esercizio ({idx + 2} di {ex.length})</span>
+              <strong style={{ fontSize: 22 }}>{ex[idx + 1]?.name}</strong>
+              <span className="small" style={{ color: '#F3E7EC' }}>{ex[idx + 1]?.tip} · {fmt(W.ex[idx + 1]?.sec || 0)}</span>
+              <button className="btn btn-primary" style={{ maxWidth: 320, marginTop: 10 }} onClick={goNext}>▶ Inizia</button>
+              <button className="btn" style={{ maxWidth: 320, background: 'rgba(255,255,255,0.14)', color: '#fff' }} onClick={() => { setBetween(false); setMode('idle'); }}>Fermati qui</button>
+            </div>
+          )}
         </div>
       )}
 
@@ -173,7 +194,6 @@ export default function Allenamento() {
       <div style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 20, background: '#fff', borderTop: '1px solid var(--line)', padding: '12px 20px max(24px, env(safe-area-inset-bottom))' }}>
         <div style={{ maxWidth: 440, margin: '0 auto' }}>
           {mode === 'idle' && <button className="btn btn-primary" onClick={start}>▶ Avvia allenamento</button>}
-          {mode === 'live' && <div className="row"><button className="btn" style={{ background: 'var(--blush)' }} onClick={() => setRunning(!running)}>{running ? '❚❚ Pausa' : (embed && left === W.ex[idx].sec ? '▶ Avvia timer' : '▶ Riprendi')}</button><button className="btn btn-primary" onClick={next}>Avanti →</button></div>}
           {mode === 'done' && <Link to="/oggi" className="btn btn-dark">Torna a Oggi</Link>}
         </div>
       </div>
