@@ -31,7 +31,7 @@ function buildFromPlan(m, w) {
 // Se Google non lo consegna, si passa al lettore di Drive come riserva.
 function driveDirect(url) {
   const m = /drive\.google\.com\/file\/d\/([^/]+)/.exec(url || '');
-  return m ? `https://drive.usercontent.google.com/download?id=${m[1]}&export=download` : '';
+  return m ? `https://drive.usercontent.google.com/download?id=${m[1]}&export=download&confirm=t` : '';
 }
 
 export default function Allenamento() {
@@ -109,16 +109,21 @@ export default function Allenamento() {
             {src.url && !embed && (
               <video ref={video} src={src.url} playsInline loop preload="auto" controls={false}
                 controlsList="nodownload noplaybackrate noremoteplayback" disablePictureInPicture disableRemotePlayback
-                onContextMenu={(e) => e.preventDefault()} onError={() => setFallback(true)}
+                onContextMenu={(e) => e.preventDefault()} onError={() => { setFallback(true); setRunning(false); }}
                 style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain' }} />
             )}
             {embed && <>
-              <iframe key={embed} src={embed} title={'Video: ' + cur.name} allow="autoplay; fullscreen" sandbox="allow-scripts allow-same-origin allow-presentation" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 0 }} />
-              <div aria-hidden="true" style={{ position: 'absolute', top: 0, right: 0, width: 64, height: 64, zIndex: 3, background: '#000' }} />
+              <iframe key={embed} src={embed} title={'Video: ' + cur.name} allow="autoplay; fullscreen" sandbox="allow-scripts allow-same-origin allow-presentation" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 0, zIndex: 1 }} />
+              <div aria-hidden="true" style={{ position: 'absolute', top: 0, right: 0, width: 72, height: 72, zIndex: 4, background: '#000', transform: 'translateZ(0)', pointerEvents: 'auto' }} />
             </>}
             <Watermark />
             <span className="badge pink" style={{ position: 'absolute', top: 12, left: 12, zIndex: 6 }}>Esercizio {idx + 1} di {ex.length}</span>
             {/* il NOSTRO pulsante play: copre il video quando è in pausa; un tocco sul video mette in pausa */}
+            {embed && !running && (
+              <button onClick={() => setRunning(true)} aria-label="Avvia il timer" style={{ position: 'absolute', inset: 0, zIndex: 5, border: 0, background: 'rgba(59,35,48,0.55)', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'center', justifyContent: 'center', color: '#fff', transform: 'translateZ(0)' }}>
+                <span style={{ width: 76, height: 76, borderRadius: '50%', background: '#fff', color: 'var(--rose)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={32} /></span>
+                <span className="small" style={{ fontWeight: 700 }}>Tocca per iniziare</span>
+              </button>)}
             {!embed && (running
               ? <button onClick={() => setRunning(false)} aria-label="Metti in pausa" style={{ position: 'absolute', inset: 0, zIndex: 5, border: 0, background: 'transparent', cursor: 'pointer' }} />
               : <button onClick={() => setRunning(true)} aria-label="Avvia video e timer" style={{ position: 'absolute', inset: 0, zIndex: 5, border: 0, background: 'rgba(59,35,48,0.35)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -129,7 +134,7 @@ export default function Allenamento() {
             <div className="stack" style={{ gap: 0, minWidth: 0 }}><strong style={{ fontSize: 18 }}>{cur.name}</strong><span className="small" style={{ color: '#F3E7EC' }}>{cur.tip}</span></div>
             <span style={{ fontSize: 34, fontWeight: 800, lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>{fmt(left)}</span>
           </div>
-          {embed && <div className="small" style={{ padding: '0 16px 8px', color: '#F8DCE7' }}>Questo video si apre con il lettore di riserva: avvialo dal video e usa «Pausa» qui sotto per il timer.</div>}
+          {embed && <div className="small" style={{ padding: '0 16px 8px', color: '#F8DCE7' }}>Lettore di riserva: dopo aver toccato «Tocca per iniziare», avvia il video toccandolo. Il timer si ferma con «Pausa».</div>}
           <div style={{ height: 5, background: 'var(--plum-2)' }}><div style={{ height: 5, background: 'var(--pink)', width: Math.round((1 - left / W.ex[idx].sec) * 100) + '%' }} /></div>
         </div>
       )}
