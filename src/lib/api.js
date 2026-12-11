@@ -192,6 +192,16 @@ export async function uploadVideo(file) {
   if (error) throw error;
   return { path };
 }
+// Video dell'esercizio: prima l'archivio dell'app (Supabase, cartella "videos",
+// file con lo stesso nome che hanno su Drive), se manca usa il link di Drive.
+export async function bestVideo(e) {
+  if (!DEMO && e?.f) {
+    const { data } = await supabase.storage.from('videos').createSignedUrl(e.f, 60 * 60);
+    if (data?.signedUrl) return { url: data.signedUrl, drive: false };
+  }
+  return { url: e?.v || '', drive: /drive\.google\.com/.test(e?.v || '') };
+}
+
 export async function videoUrl(pathOrUrl) {
   if (!pathOrUrl) return '';
   if (/^https?:/.test(pathOrUrl)) return pathOrUrl;

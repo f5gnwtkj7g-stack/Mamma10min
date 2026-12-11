@@ -67,6 +67,13 @@ Scrivi sempre cosa vuoi cambiare **e** dove, per esempio:
 
 ---
 
+## 3c. Video dentro l'app (senza Google Drive)
+1. In Supabase → **Storage** apri la cartella (bucket) **videos** (la crea `schema.sql`).
+2. Da computer trascina dentro **tutti i file .mp4** della cartella Drive "Video esercizi", **senza cambiare i nomi**.
+   (Piano gratuito: 1 GB in tutto e max 50 MB per file. Se i video pesano di più serve Supabase Pro.)
+3. Fatto: l'app usa da sola i video dell'archivio (privati, link che scadono dopo 1 ora, senza download).
+   Se un video manca nell'archivio, l'app usa ancora quello di Drive.
+
 ## 4. Dove si cambiano le cose
 
 | Cosa | File |

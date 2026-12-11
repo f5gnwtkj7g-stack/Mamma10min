@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Icon, Watermark } from '../components/ui.jsx';
 import { useAuth } from '../lib/auth';
-import { logWorkout, videoUrl } from '../lib/api';
+import { logWorkout, bestVideo } from '../lib/api';
 import { driveEmbed } from '../lib/protezione';
 import { PIANO, prettyDetail } from '../lib/program';
 import { ALLENAMENTO_GUIDATO } from '../data/contenuti';
@@ -23,14 +23,14 @@ function buildFromPlan(m, w) {
   const wo = PIANO[m]?.workouts[w];
   if (!wo) return null;
   const ex = [];
-  wo.blocks.forEach((b) => b.ex.forEach((e) => ex.push({ name: e.n, tip: [b.title, prettyDetail(e.d)].filter(Boolean).join(' · '), sec: secondsFor(e, b), v: e.v, bn: e.n, bt: BABY_TIP })));
+  wo.blocks.forEach((b) => b.ex.forEach((e) => ex.push({ name: e.n, tip: [b.title, prettyDetail(e.d)].filter(Boolean).join(' · '), sec: secondsFor(e, b), v: e.v, f: e.f, bn: e.n, bt: BABY_TIP })));
   return { title: `${PIANO[m].label} · ${wo.name}`, tag: 'Il tuo piano', intro: 'Segui il video: il timer passa da solo all’esercizio successivo. Alla fine 5 minuti di stretching.', ex };
 }
 
 // Video dell'esercizio a metà schermo
-function ExerciseVideo({ src, name }) {
+function ExerciseVideo({ ex, name }) {
   const [url, setUrl] = useState('');
-  useEffect(() => { let ok = true; videoUrl(src).then((u) => ok && setUrl(u)); return () => { ok = false; }; }, [src]);
+  useEffect(() => { let ok = true; setUrl(''); bestVideo(ex).then((r) => ok && setUrl(r.url)); return () => { ok = false; }; }, [ex]);
   const embed = driveEmbed(url);
   if (!url) return (
     <>
@@ -88,7 +88,7 @@ export default function Allenamento() {
       {mode === 'live' && (
         <div className="protected" style={{ position: 'sticky', top: 0, zIndex: 15, background: 'var(--ink)' }}>
           <div style={{ position: 'relative', height: '50vh', minHeight: 220, overflow: 'hidden' }}>
-            <ExerciseVideo src={W.ex[idx].v} name={cur.name} />
+            <ExerciseVideo ex={W.ex[idx]} name={cur.name} />
             <Watermark />
             <span className="badge pink" style={{ position: 'absolute', top: 12, left: 12, zIndex: 4 }}>Esercizio {idx + 1} di {ex.length}</span>
           </div>

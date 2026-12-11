@@ -3,15 +3,15 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Icon, TabBar, Watermark, VideoPlayer } from '../components/ui.jsx';
 import { driveEmbed } from '../lib/protezione';
 import { useAuth } from '../lib/auth';
-import { listSchedeFor, videoUrl } from '../lib/api';
+import { listSchedeFor, videoUrl, bestVideo } from '../lib/api';
 import { PIANO, currentWeek, weeksFor, totalMinutes, prettyDetail } from '../lib/program';
 
 const TINTS = ['var(--blush)', 'var(--cream)', 'var(--mint)'];
 
-function VideoButton({ src, name }) {
+function VideoButton({ ex, name }) {
   const [url, setUrl] = useState('');
   const [open, setOpen] = useState(false);
-  useEffect(() => { videoUrl(src).then(setUrl); }, [src]);
+  useEffect(() => { (ex.f || /^https?:/.test(ex.v || '') ? bestVideo(ex).then((r) => setUrl(r.url)) : videoUrl(ex.v).then(setUrl)); }, [ex]);
   if (!url) return <span className="badge grey">Video a breve</span>;
   const embed = driveEmbed(url);
   return <>
@@ -35,7 +35,7 @@ export function WorkoutBlocks({ blocks }) {
             <div key={i} className="ex-row">
               <span className="num">{i + 1}</span>
               <span className="stack" style={{ flex: 1, minWidth: 0, gap: 0 }}><strong style={{ fontSize: 15, lineHeight: 1.3 }}>{e.n}</strong>{e.d && <span className="small muted">{prettyDetail(e.d)}</span>}</span>
-              <VideoButton src={e.v} name={e.n} />
+              <VideoButton ex={e} name={e.n} />
             </div>
           ))}
         </section>
