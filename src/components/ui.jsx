@@ -43,8 +43,28 @@ export function TabBar() {
 
 export function Watermark() {
   const { user } = useAuth();
-  const t = (user?.email || '') + ' · MAMMA 10 MIN.';
-  return <div className="watermark" aria-hidden="true"><span>{t}</span><span>{t}</span><span>{t}</span></div>;
+  const [tick, setTick] = useState(0);
+  useEffect(() => { const t = setInterval(() => setTick((x) => x + 1), 15000); return () => clearInterval(t); }, []);
+  const now = new Date();
+  const t = (user?.email || '') + ' · ' + now.toLocaleDateString('it-IT') + ' ' + now.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+  const shift = (i) => ({ transform: `translateX(${((tick + i) % 3 - 1) * 28}px) rotate(-18deg)` });
+  return <div className="watermark" aria-hidden="true">{[0, 1, 2].map((i) => <span key={i} style={shift(i)}>{t}</span>)}</div>;
+}
+
+// Video dentro l'app: niente download, niente picture-in-picture, niente menu
+export function VideoPlayer({ src, embed, title, onClose }) {
+  return (
+    <div className="player protected" role="dialog" aria-label={'Video: ' + title} onClick={onClose}>
+      <div className="frame" onClick={(e) => e.stopPropagation()}>
+        {embed
+          ? <iframe src={embed} title={title} allow="autoplay; fullscreen" sandbox="allow-scripts allow-same-origin allow-presentation" />
+          : <video src={src} controls autoPlay playsInline controlsList="nodownload noplaybackrate noremoteplayback" disablePictureInPicture disableRemotePlayback onContextMenu={(e) => e.preventDefault()} />}
+        <Watermark />
+      </div>
+      <strong style={{ color: '#fff' }}>{title}</strong>
+      <button className="btn btn-light btn-small" onClick={onClose}>Chiudi</button>
+    </div>
+  );
 }
 
 export function Chips({ options, value, onChange, multi = false, rose = false }) {

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Icon, TabBar, Watermark } from '../components/ui.jsx';
+import { Icon, TabBar, Watermark, VideoPlayer } from '../components/ui.jsx';
+import { driveEmbed } from '../lib/protezione';
 import { useAuth } from '../lib/auth';
 import { listSchedeFor, videoUrl } from '../lib/api';
 import { PIANO, currentWeek, weeksFor, totalMinutes, prettyDetail } from '../lib/program';
@@ -9,9 +10,14 @@ const TINTS = ['var(--blush)', 'var(--cream)', 'var(--mint)'];
 
 function VideoButton({ src, name }) {
   const [url, setUrl] = useState('');
+  const [open, setOpen] = useState(false);
   useEffect(() => { videoUrl(src).then(setUrl); }, [src]);
   if (!url) return <span className="badge grey">Video a breve</span>;
-  return <a href={url} target="_blank" rel="noreferrer" aria-label={'Guarda il video di ' + name} className="btn btn-primary btn-small" style={{ display: 'flex', gap: 4, alignItems: 'center', padding: '9px 11px', fontSize: 12 }}><Icon name="play" size={12} />Video</a>;
+  const embed = driveEmbed(url);
+  return <>
+    <button onClick={() => setOpen(true)} aria-label={'Guarda il video di ' + name} className="btn btn-primary btn-small" style={{ display: 'flex', gap: 4, alignItems: 'center', padding: '9px 11px', fontSize: 12, width: 'auto' }}><Icon name="play" size={12} />Video</button>
+    {open && <VideoPlayer src={url} embed={embed} title={name} onClose={() => setOpen(false)} />}
+  </>;
 }
 
 export function WorkoutBlocks({ blocks }) {
